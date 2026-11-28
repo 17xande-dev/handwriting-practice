@@ -394,7 +394,8 @@ address. The distroless image has no shell, so the healthcheck is the binary
 probing itself (`/calligraphy -healthcheck`). It is one instance on one SQLite
 file: a second instance is the point at which this needs Postgres. **Backups**
 are `/data/backups/handwriting-YYYYMMDD.db` (UTC date), one per day, taken at
-startup and then daily by `sqlitekit.Backups`, the newest seven kept. Each is a
+startup and then checked hourly by `sqlitekit.Backups` (failures retry after
+15 minutes), the newest seven kept. Each is a
 `VACUUM INTO` copy: a complete, consistent database, made while the app
 writes. They sit on the same data volume, so they cover a bad migration or a
 mistaken delete but **do not survive losing the disk**; the off-box copy of

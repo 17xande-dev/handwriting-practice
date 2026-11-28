@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"calligraphy/internal/account"
@@ -24,9 +25,8 @@ func TestBackupsConfig(t *testing.T) {
 	}
 }
 
-// maintain must actually call Backups.Run at startup, and tidy the temporaries
-// an older version left behind.
-func TestMaintainTakesABackupAndRemovesOldPartials(t *testing.T) {
+// The scheduled loop must make a backup at startup and retain the old cleanup.
+func TestBackupsRunAtStartupAndRemoveOldPartials(t *testing.T) {
 	d := dbtest.New(t)
 	dir := t.TempDir()
 	dbPath := filepath.Join(dir, "handwriting.db")
@@ -44,26 +44,29 @@ func TestMaintainTakesABackupAndRemovesOldPartials(t *testing.T) {
 		}
 	}
 
-	ctx, cancel := context.WithCancel(t.Context())
-	done := make(chan struct{})
-	go func() {
-		maintain(ctx, quietLog(), d, account.NewStore(d, account.DefaultLifetimes()), dbPath)
-		close(done)
-	}()
-	want := filepath.Join(bdir, "handwriting-"+time.Now().UTC().Format("20060102")+".db")
-	deadline := time.Now().Add(10 * time.Second)
-	for {
-		if _, err := os.Stat(want); err == nil {
+	loop, err := startBackups(t.Context(), quietLog(), d, dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer loop.Stop()
+	b := backups(dbPath)
+	for deadline := time.Now().Add(10 * time.Second); ; {
+		files, err := b.List()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(files) == 1 {
 			break
 		}
 		if time.Now().After(deadline) {
-			cancel()
-			t.Fatalf("maintain made no backup %s", want)
+			t.Fatal("startup backup was not written")
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	cancel()
-	<-done
+	loop.Stop()
+	if info, err := os.Stat(dbPath + ".backup-lock"); err != nil || info.Mode().Perm() != 0o600 {
+		t.Fatalf("want a private backup lock: %v, %v", info, err)
+	}
 	if _, err := os.Stat(partial); !os.IsNotExist(err) {
 		t.Error("old .partial file was not removed")
 	}
@@ -90,14 +93,7 @@ func TestMaintainSweepsExpiredDevicesAtStartup(t *testing.T) {
 		VALUES (?, ?, 'device', ?, ?)`, "fixture hash", user.ID, created, now.Format(time.RFC3339)); err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithCancel(t.Context())
-	done := make(chan struct{})
-	dbPath := filepath.Join(t.TempDir(), "handwriting.db")
-	go func() {
-		defer close(done)
-		maintain(ctx, quietLog(), d, store, dbPath)
-	}()
-	defer func() { cancel(); <-done }()
+	defer startMaintenance(t.Context(), quietLog(), store.DeleteExpired)()
 	for deadline := time.Now().Add(10 * time.Second); ; {
 		var n int
 		if err := d.QueryRow(`SELECT count(*) FROM auth_sessions`).Scan(&n); err != nil {
@@ -111,4 +107,25 @@ func TestMaintainSweepsExpiredDevicesAtStartup(t *testing.T) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
+}
+
+func TestShutdownJoinsMaintenanceBeforeClose(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		sweepDone := make(chan struct{})
+		stop := startMaintenance(t.Context(), quietLog(), func(ctx context.Context) (int64, error) {
+			<-ctx.Done()
+			// Pretend the database call still needs time to unwind.
+			time.Sleep(time.Second)
+			close(sweepDone)
+			return 0, ctx.Err()
+		})
+		synctest.Wait()
+		stop()
+		// run defers stop after deferring the database close.
+		select {
+		case <-sweepDone:
+		default:
+			t.Error("maintenance was still using the database when shutdown would close it")
+		}
+	})
 }

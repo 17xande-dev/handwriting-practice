@@ -111,7 +111,13 @@ func run(log *slog.Logger) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	go maintain(ctx, log, database, accounts, cfg.DBPath)
+	loop, err := startBackups(ctx, log, database, cfg.DBPath)
+	if err != nil {
+		return fmt.Errorf("backups: %w", err)
+	}
+	defer loop.Stop()
+	stopMaintenance := startMaintenance(ctx, log, accounts.DeleteExpired)
+	defer stopMaintenance()
 
 	errc := make(chan error, 1)
 	go func() {
