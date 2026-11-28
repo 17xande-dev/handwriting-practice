@@ -6,6 +6,10 @@ service: handwriting
 
 image: 17xande-dev/handwriting-practice
 
+# Leave at least 5 s after the HTTP drain, background joins, DB close and exit.
+# Kamal otherwise uses Docker's 10 s window, which only covers the default drain.
+stop_timeout: 20
+
 registry:
   server: ghcr.io
   username: 17xande
