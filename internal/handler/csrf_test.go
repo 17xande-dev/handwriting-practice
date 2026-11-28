@@ -11,7 +11,6 @@ import (
 	"testing"
 
 	"calligraphy/internal/fonts"
-	"calligraphy/internal/middleware"
 
 	"github.com/17xande-dev/websec/webtest"
 )
@@ -242,7 +241,7 @@ func TestCrossOriginRefusalLogDoesNotLeak(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := webtest.New(t, middleware.Logging(log)(h), csrfTestOrigin)
+	c := webtest.New(t, h, csrfTestOrigin)
 
 	const (
 		pathValue   = "private-route-segment"
@@ -273,6 +272,9 @@ func TestCrossOriginRefusalLogDoesNotLeak(t *testing.T) {
 			if !strings.Contains(text, `"level":"WARN","msg":"cross-origin request refused","method":"POST","route":"`+
 				tc.route+`","header":"`+tc.header+`"`) {
 				t.Error("refusal warning missing the expected method, route or header")
+			}
+			if !strings.Contains(text, `"msg":"request","method":"POST","pattern":"`+tc.route+`","status":403`) {
+				t.Error("access log missing the expected pattern for the refusal")
 			}
 		})
 	}

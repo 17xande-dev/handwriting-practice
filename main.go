@@ -22,7 +22,6 @@ import (
 	"calligraphy/internal/fonts"
 	"calligraphy/internal/handler"
 	"calligraphy/internal/history"
-	"calligraphy/internal/middleware"
 
 	"github.com/17xande-dev/password"
 )
@@ -98,7 +97,7 @@ func run(log *slog.Logger) error {
 
 	srv := &http.Server{
 		Addr:              cfg.Addr,
-		Handler:           middleware.Chain(h, middleware.Logging(log)),
+		Handler:           h,
 		ReadHeaderTimeout: 5 * time.Second,
 		// The default is 1 MB per request, and the client address for the rate
 		// limiters can come from a header. Nothing this app sends or sets

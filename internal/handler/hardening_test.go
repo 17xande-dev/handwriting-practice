@@ -14,7 +14,6 @@ import (
 	"testing"
 
 	"calligraphy/internal/auth"
-	"calligraphy/internal/middleware"
 
 	"github.com/17xande-dev/websec/webtest"
 )
@@ -253,12 +252,16 @@ func TestDeviceAPILogsContainNoSecrets(t *testing.T) {
 	s := newAccountServer(t)
 	log, logs := webtest.Logger(t)
 	s.srv.log = log
+	routes, err := s.srv.buildRoutes("")
+	if err != nil {
+		t.Fatal(err)
+	}
 	const (
 		email    = "device.owner@example.com" // NoSecrets needs at least 12 bytes
 		password = "a long enough password"
 	)
 	s.addUser(t, email, false)
-	c := plainClient(t, middleware.Logging(log)(s.routes))
+	c := plainClient(t, routes)
 	jsonRequest := func(method, path, body string, opts ...webtest.Option) *webtest.Response {
 		req := c.NewRequest(method, path, strings.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")
@@ -283,7 +286,7 @@ func TestDeviceAPILogsContainNoSecrets(t *testing.T) {
 	out := logs.String()
 	// "sign-in failed" is the application's own line and `"msg":"request"` the
 	// access log: both must be present, so an empty log cannot pass.
-	if !strings.Contains(out, `"path":"/api/sync"`) || !strings.Contains(out, `"path":"/api/token"`) {
+	if !strings.Contains(out, `"pattern":"POST /api/sync"`) || !strings.Contains(out, `"pattern":"DELETE /api/token"`) {
 		t.Fatalf("access log lines missing:\n%s", out)
 	}
 	webtest.NoSecrets(t, out, "sign-in failed", issued.Token, password, "wrong password entirely", email)

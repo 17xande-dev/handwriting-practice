@@ -193,7 +193,7 @@ func (s *Server) allowLogin(r *http.Request, email string) bool {
 		emailOK = s.limits.loginEmail.Allow(ratelimit.AccountKey(email))
 	}
 	if !ipOK || !emailOK {
-		s.log.Warn("sign-in rate limited", "email", emailTag(email), "ip", ip, "path", r.URL.Path,
+		s.log.Warn("sign-in rate limited", "email", emailTag(email), "ip", ip, "pattern", r.Pattern,
 			"by_ip", !ipOK, "by_email", !emailOK)
 	}
 	return ipOK && emailOK
@@ -206,7 +206,7 @@ func (s *Server) checkPassword(r *http.Request, email, pw string) (account.User,
 	bad := func(why string) (account.User, bool, error) {
 		// Never the password or the email itself; the why is for the operator
 		// only, the client sees one message.
-		s.log.Warn("sign-in failed", "email", emailTag(email), "ip", s.ipAddr(r), "path", r.URL.Path, "why", why)
+		s.log.Warn("sign-in failed", "email", emailTag(email), "ip", s.ipAddr(r), "pattern", r.Pattern, "why", why)
 		return account.User{}, false, errBadCredentials
 	}
 	u, err := s.accounts.ByEmail(r.Context(), email)

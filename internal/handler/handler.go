@@ -19,6 +19,7 @@ import (
 	"calligraphy/internal/account"
 	"calligraphy/internal/fonts"
 	"calligraphy/internal/history"
+	"calligraphy/internal/middleware"
 	"calligraphy/internal/sheets"
 
 	"github.com/17xande-dev/password"
@@ -230,13 +231,7 @@ func (s *Server) buildRoutes(origin string) (http.Handler, error) {
 		if r.Header.Get("Sec-Fetch-Site") != "" {
 			header = "Sec-Fetch-Site"
 		}
-		_, pattern := mux.Handler(r)
-		// For path-cleaning redirects ServeMux can return a request path
-		// instead of a registered pattern. Only method-qualified patterns
-		// can be logged; the client may have put anything in the path.
-		if !strings.HasPrefix(pattern, r.Method+" ") {
-			pattern = "unmatched"
-		}
+		pattern := middleware.RoutePattern(mux, r)
 		s.log.WarnContext(r.Context(), "cross-origin request refused", "method", r.Method, "route", pattern, "header", header)
 
 		w.Header().Set("Cache-Control", "no-store")
@@ -247,7 +242,7 @@ func (s *Server) buildRoutes(origin string) (http.Handler, error) {
 		}
 		http.Error(w, message, http.StatusForbidden)
 	}))
-	return securityHeaders(s.policy, adminHeaders(protection.Handler(mux))), nil
+	return middleware.Logging(s.log, mux, securityHeaders(s.policy, adminHeaders(protection.Handler(mux)))), nil
 }
 
 func (s *Server) routes(handle handleFunc) {
