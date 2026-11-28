@@ -1,4 +1,4 @@
-.PHONY: deploy logs-prod run bundle build test vet fmt check vulncheck vulncheck-install up down fonts-fetch fixtures glyphs
+.PHONY: check-config deploy logs-prod run bundle build test vet fmt check vulncheck vulncheck-install up down fonts-fetch fixtures glyphs
 
 ADDR ?= :8083
 DB_PATH ?= $(HOME)/.local/share/handwriting/handwriting.db
@@ -65,6 +65,10 @@ check:
 
 # The gem's bin dir is not on PATH everywhere; override with `make deploy KAMAL=/path/to/kamal`.
 KAMAL ?= kamal
+
+## check-config: validate the environment (DB_PATH and the rest) as the server would, without opening the database
+check-config:
+	go run . -check-config
 
 ## deploy: run the check gate, then `kamal deploy` (build, push to ghcr.io, swap in on home-docker)
 deploy: check

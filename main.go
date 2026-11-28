@@ -31,7 +31,14 @@ func main() {
 	migrateStatus := flag.Bool("migrate-status", false, "list each database migration as applied or pending, and exit")
 	addAdminEmail := flag.String("add-admin", "", "create an admin `EMAIL` with a generated password, print it, and exit")
 	resetEmail := flag.String("reset-password", "", "give `EMAIL` a new generated password, print it, end their sessions, and exit")
+	checkOnly := flag.Bool("check-config", false, "validate the whole server configuration without opening the database or listening, and exit")
 	flag.Parse()
+
+	// Wins over every other mode: it is the deploy rehearsal, and must not
+	// touch the database even when combined with -migrate-status or a user command.
+	if *checkOnly {
+		os.Exit(checkConfig(os.Stdout, os.Stderr))
+	}
 
 	// Each Argon2id hash uses about 64 MiB; keep the same memory cap for
 	// the server and the account commands.

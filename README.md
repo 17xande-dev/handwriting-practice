@@ -457,6 +457,13 @@ from Kamal's and the image's behaviour and **untested**:
 kamal app exec -i --reuse "/calligraphy -add-admin you@example.com"
 kamal app exec -i --reuse "/calligraphy -reset-password you@example.com"
 
+# Rehearse the environment before a deploy. The image's ENTRYPOINT is the
+# binary, so pass only the flag. It reads the same settings as the server and
+# lists every problem by setting name, never by value; it opens no database,
+# listens on nothing and needs no writable disk. Use the env.clear values from
+# config/deploy.yml; DB_PATH must be set.
+docker run --rm --network none --read-only --env-file <env file> <image> -check-config
+
 # Logs
 kamal app logs -f            # or: kamal app logs --since 1h
 
